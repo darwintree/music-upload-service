@@ -8,7 +8,7 @@ import { Progress } from "@/components/ui/progress"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Upload, X, FileAudio, AlertCircle, CheckCircle, Loader2 } from "lucide-react"
 import { useAuth } from "@/hooks/use-auth"
-import { useFFmpegTranscode } from "@/hooks/use-ffmpeg-transcode"
+import { useFFmpegTranscode, type TranscodeMetadata } from "@/hooks/use-ffmpeg-transcode"
 
 type TranscodeMode = "aac256" | "none"
 
@@ -26,6 +26,8 @@ interface UploadFile {
 interface FileUploadZoneProps {
   onUploadComplete?: (files: UploadFile[]) => void
   selectedFolder?: string
+  releaseSlug?: string
+  officialMetadata?: TranscodeMetadata
 }
 
 interface FileSystemEntry {
@@ -149,11 +151,17 @@ const getFilesFromDragEvent = async (dataTransfer: DataTransfer): Promise<Droppe
   return files
 }
 
-export function FileUploadZone({ onUploadComplete, selectedFolder }: FileUploadZoneProps) {
+export function FileUploadZone({
+  onUploadComplete,
+  selectedFolder,
+  releaseSlug,
+  officialMetadata,
+}: FileUploadZoneProps) {
   const [uploadFiles, setUploadFiles] = useState<UploadFile[]>([])
   const [isDragOver, setIsDragOver] = useState(false)
   const [error, setError] = useState("")
   const [transcodeMode, setTranscodeMode] = useState<TranscodeMode>("aac256")
+  const [applyOfficialMetadata, setApplyOfficialMetadata] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const { getAuthHeaders } = useAuth()
   const { transcodeToAac, isLosslessFile, loadFFmpeg, isLoading, isLoaded } = useFFmpegTranscode()
@@ -256,6 +264,7 @@ export function FileUploadZone({ onUploadComplete, selectedFolder }: FileUploadZ
         setUploadFiles((prev) => prev.map((f) => (f.id === uploadFile.id ? { ...f, status: "transcoding", transcodingProgress: 0 } : f)))
 
         const result = await transcodeToAac(uploadFile.file, {
+          metadata: applyOfficialMetadata && officialMetadata ? officialMetadata : undefined,
           onProgress: (progress, _time) => {
             setUploadFiles((prev) => prev.map((f) => 
               f.id === uploadFile.id ? { ...f, transcodingProgress: progress } : f
@@ -302,6 +311,9 @@ export function FileUploadZone({ onUploadComplete, selectedFolder }: FileUploadZ
     const formData = new FormData()
     formData.append("file", fileToUpload)
     formData.append("folder", uploadFile.targetFolder)
+    if (releaseSlug) {
+      formData.append("releaseSlug", releaseSlug)
+    }
 
     try {
       setUploadFiles((prev) => prev.map((f) => (f.id === uploadFile.id ? { ...f, status: "uploading" } : f)))
@@ -511,6 +523,20 @@ export function FileUploadZone({ onUploadComplete, selectedFolder }: FileUploadZ
             不转码
           </Button>
         </div>
+        {officialMetadata && transcodeMode === "aac256" && (
+          <label className="inline-flex items-center gap-2 text-xs text-muted-foreground mb-4 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={applyOfficialMetadata}
+              onChange={(e) => setApplyOfficialMetadata(e.target.checked)}
+              className="rounded border-input"
+            />
+            <span>
+              转码时写入官方元数据
+              {officialMetadata.album ? `（专辑：${officialMetadata.album.slice(0, 32)}${officialMetadata.album.length > 32 ? "…" : ""}）` : ""}
+            </span>
+          </label>
+        )}
         <Button onClick={handleFileSelect} className="gap-2">
           <Upload className="h-4 w-4" />
           选择文件

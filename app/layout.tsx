@@ -5,8 +5,8 @@ import { Analytics } from '@vercel/analytics/next'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: '音乐上传服务',
-  description: '音乐上传服务',
+  title: 'IM@S 曲库总览与音乐上传服务',
+  description: '偶像大师全系列官方 Discography 缺口追踪、Navidrome 联动与一键上传服务',
 }
 
 export default function RootLayout({

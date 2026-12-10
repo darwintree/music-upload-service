@@ -27,4 +27,9 @@ yarn-error.log*
 next-env.d.ts
 
 uploads
+data/
+.imas_cache/
+__pycache__/
+*.py[cod]
+.venv/
 .DS_STORE

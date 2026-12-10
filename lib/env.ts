@@ -3,6 +3,13 @@ export interface EnvironmentConfig {
   AUTH_TOKEN: string
   NODE_ENV: 'development' | 'production' | 'test'
   MAX_FILE_SIZE_MB: number
+  DISCOGRAPHY_DB_PATH: string
+  NAVIDROME_DB_PATH: string
+  NAVIDROME_SNAPSHOT_PATH?: string
+  BRAND_PATH_RULES?: string
+  STREAMING_PATH_MARKERS?: string
+  EXPOSE_LIBRARY_PATHS: boolean
+  MCP_CORS_ORIGIN: string
 }
 
 class EnvironmentManager {
@@ -38,7 +45,14 @@ class EnvironmentManager {
       UPLOAD_DIR: uploadDir,
       AUTH_TOKEN: authToken,
       NODE_ENV: nodeEnv as 'development' | 'production' | 'test',
-      MAX_FILE_SIZE_MB: maxFileSizeMb
+      MAX_FILE_SIZE_MB: maxFileSizeMb,
+      DISCOGRAPHY_DB_PATH: process.env.DISCOGRAPHY_DB_PATH || './data/catalog.db',
+      NAVIDROME_DB_PATH: process.env.NAVIDROME_DB_PATH || '/var/lib/navidrome/navidrome.db',
+      NAVIDROME_SNAPSHOT_PATH: process.env.NAVIDROME_SNAPSHOT_PATH || undefined,
+      BRAND_PATH_RULES: process.env.BRAND_PATH_RULES || undefined,
+      STREAMING_PATH_MARKERS: process.env.STREAMING_PATH_MARKERS || undefined,
+      EXPOSE_LIBRARY_PATHS: process.env.EXPOSE_LIBRARY_PATHS !== 'false',
+      MCP_CORS_ORIGIN: process.env.MCP_CORS_ORIGIN || '*',
     }
   }
 

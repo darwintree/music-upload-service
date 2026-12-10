@@ -2,9 +2,20 @@ import { useState, useCallback, useRef } from 'react'
 import { FFmpeg } from '@ffmpeg/ffmpeg'
 import { fetchFile, toBlobURL } from '@ffmpeg/util'
 
+export interface TranscodeMetadata {
+  album?: string
+  title?: string
+  artist?: string
+  date?: string
+  track?: string
+  disc?: string
+  catalogNumber?: string
+}
+
 interface TranscodeOptions {
   onProgress?: (progress: number, time?: number) => void
   onError?: (error: string) => void
+  metadata?: TranscodeMetadata
 }
 
 interface TranscodeResult {
@@ -51,7 +62,7 @@ export function useFFmpegTranscode() {
     audioFile: File,
     options: TranscodeOptions = {}
   ): Promise<TranscodeResult> => {
-    const { onProgress, onError } = options
+    const { onProgress, onError, metadata } = options
     
     try {
       setIsTranscoding(true)
@@ -70,21 +81,42 @@ export function useFFmpegTranscode() {
       // Write input file to FFmpeg's virtual file system
       await ffmpeg.writeFile(inputFileName, await fetchFile(audioFile))
 
-      // Set up progress listener
-      ffmpeg.on('progress', ({ progress, time }) => {
+      // Set up progress listener (removed in finally to avoid stacking across batch transcodes)
+      const handleProgress = ({ progress, time }: { progress: number; time: number }) => {
         const progressPercent = Math.round(progress * 100)
         onProgress?.(progressPercent, time)
-      })
+      }
+      ffmpeg.on('progress', handleProgress)
 
-      // Transcode audio to AAC
-      await ffmpeg.exec([
-        '-i', inputFileName,
-        '-c:a', 'aac',
-        '-b:a', '256k',
-        '-map', '0',
-        '-c:v', 'copy',
-        outputFileName
-      ])
+      try {
+        // Build optional metadata args (only applied when user explicitly opts in)
+        const metadataArgs: string[] = []
+        if (metadata) {
+          if (metadata.album) metadataArgs.push('-metadata', `album=${metadata.album}`)
+          if (metadata.title) metadataArgs.push('-metadata', `title=${metadata.title}`)
+          if (metadata.artist) metadataArgs.push('-metadata', `artist=${metadata.artist}`)
+          if (metadata.date) metadataArgs.push('-metadata', `date=${metadata.date}`)
+          if (metadata.track) metadataArgs.push('-metadata', `track=${metadata.track}`)
+          if (metadata.disc) metadataArgs.push('-metadata', `disc=${metadata.disc}`)
+          if (metadata.catalogNumber) {
+            // MP4 muxer drops freeform custom tags unless use_metadata_tags is enabled
+            metadataArgs.push('-movflags', 'use_metadata_tags', '-metadata', `CATALOGNUMBER=${metadata.catalogNumber}`)
+          }
+        }
+
+        // Transcode audio to AAC
+        await ffmpeg.exec([
+          '-i', inputFileName,
+          '-c:a', 'aac',
+          '-b:a', '256k',
+          '-map', '0',
+          '-c:v', 'copy',
+          ...metadataArgs,
+          outputFileName
+        ])
+      } finally {
+        ffmpeg.off('progress', handleProgress)
+      }
 
       onProgress?.(100, 0)
 

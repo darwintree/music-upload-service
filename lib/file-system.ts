@@ -32,7 +32,7 @@ function isPathSafe(testPath: string): boolean {
   try {
     const resolved = path.resolve(testPath)
     const workDirResolved = path.resolve(WORK_DIR)
-    return resolved.startsWith(workDirResolved)
+    return resolved === workDirResolved || resolved.startsWith(workDirResolved + path.sep)
   } catch {
     return false
   }

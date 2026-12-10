@@ -4,7 +4,12 @@ import { validateToken, extractTokenFromHeader } from "@/lib/auth"
 export async function POST(request: NextRequest) {
   try {
     const authHeader = request.headers.get("authorization")
-    const token = extractTokenFromHeader(authHeader)
+    let token: string
+    try {
+      token = extractTokenFromHeader(authHeader)
+    } catch {
+      return NextResponse.json({ error: "Missing or invalid authorization header" }, { status: 401 })
+    }
 
     if (!token) {
       return NextResponse.json({ error: "Missing or invalid authorization header" }, { status: 401 })
