@@ -6,12 +6,14 @@ import { useSearchParams } from "next/navigation"
 import { replaceUrlQuery, rememberCurrentListUrl } from "@/lib/url-state"
 import { Button } from "@/components/ui/button"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import type { RecentUpdateItem } from "@/types/discography"
+import type { RecentUpdateItem, RecentUpdateResponseItem } from "@/types/discography"
 import { BRAND_META, BRAND_ORDER } from "@/lib/discography/normalize"
-import { BRAND_ACCENT_DOT, CoverageStatusBadge, formatJpDate } from "./status-badge"
+import { RecentUpdatesView as MetadataUpdates } from "imas-music-metadata"
+import { CoverageStatusBadge, formatJpDate } from "./status-badge"
+import { albumUploadTarget, useReleaseNavigation } from "./release-adapters"
 import { CoverImage } from "./cover-image"
 import { ReleaseUploadModal, type UploadModalTarget } from "./release-upload-modal"
-import { Clock, Upload, RefreshCw, AlertCircle, Sparkles, Radio } from "lucide-react"
+import { Upload, RefreshCw, AlertCircle, Sparkles } from "lucide-react"
 
 const CHANGE_TYPE_LABELS: Record<RecentUpdateItem["changeType"], string> = {
   added: "官网新增",
@@ -25,6 +27,7 @@ const BRAND_OPTIONS = [
 ]
 
 export function RecentUpdatesView() {
+  const navigation = useReleaseNavigation()
   const searchParams = useSearchParams()
   const [items, setItems] = useState<RecentUpdateItem[]>([])
   const [brand, setBrand] = useState(() => searchParams.get("brand") || "all")
@@ -58,7 +61,10 @@ export function RecentUpdatesView() {
       const res = await fetch(`/api/discography/recent?${qs}`, { signal })
       if (!res.ok) throw new Error("Failed to load recent updates")
       const data = await res.json()
-      setItems(data.items || [])
+      setItems((data.items || []).map((item: RecentUpdateResponseItem) => {
+        const { brand, brandLabel, title } = item.release
+        return { ...item, brand, brandLabel, title }
+      }))
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return
       console.error(err)
@@ -117,131 +123,29 @@ export function RecentUpdatesView() {
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-
-      {isLoading ? (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-          {Array.from({ length: 10 }).map((_, i) => (
-            <div key={i} className="rounded-xl border bg-white dark:bg-slate-900 overflow-hidden animate-pulse">
-              <div className="aspect-square bg-slate-200 dark:bg-slate-800" />
-              <div className="p-3 space-y-2">
-                <div className="h-3 w-1/2 bg-slate-200 dark:bg-slate-800 rounded" />
-                <div className="h-4 w-full bg-slate-200 dark:bg-slate-800 rounded" />
+      {isLoading ? <p>载入中…</p> : (
+        <MetadataUpdates
+          navigation={navigation}
+          items={items.map(item => ({ ...item, changeType: CHANGE_TYPE_LABELS[item.changeType] }))}
+          extensions={{
+            renderItemBadges: ({ release }) => <CoverageStatusBadge status={release.status} compact />,
+            renderItemActions: ({ release }) => (
+              <div className="flex flex-wrap items-center gap-3 text-xs">
+                <Link href={navigation.getReleaseHref(release.slug)} className="size-16" aria-label={release.title}>
+                  <CoverImage releaseSlug={release.slug} hasCover={!!release.coverImageUrl} alt={release.title} />
+                </Link>
+                {formatJpDate(release.releaseDate)} · {release.matchedTracks}/{release.countedTracks} 曲
+                {release.relatedAltTracks > 0 && <span>同曲 +{release.relatedAltTracks}</span>}
+                <Link href={navigation.getReleaseHref(release.slug)} className="hover:underline">查看</Link>
+                {release.status !== "complete" && (
+                  <Button size="sm" onClick={() => setUploadTarget(albumUploadTarget(release))}>
+                    <Upload />一键上传
+                  </Button>
+                )}
               </div>
-            </div>
-          ))}
-        </div>
-      ) : items.length === 0 ? (
-        <div className="rounded-2xl border bg-white dark:bg-slate-900 py-20 text-center text-sm text-slate-500">
-          暂无最近更新记录
-        </div>
-      ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-5">
-          {items.map((u) => {
-            const r = u.release
-            return (
-              <article
-                key={u.changeId}
-                className="group flex flex-col rounded-xl border bg-white dark:bg-slate-900 overflow-hidden shadow-2xs hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700 transition-all"
-              >
-                <div className="relative aspect-square w-full overflow-hidden bg-slate-100 dark:bg-slate-800">
-                  <Link href={`/discography/${encodeURIComponent(r.slug)}`} className="block w-full h-full">
-                    <CoverImage
-                      releaseSlug={r.slug}
-                      hasCover={Boolean(r.coverImageUrl)}
-                      coverUrl={r.coverImageUrl}
-                      alt={r.title}
-                      fallbackLabel={r.title}
-                      className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
-                      iconClassName="h-10 w-10 opacity-60"
-                    />
-                  </Link>
-
-                  <div className="absolute top-2 left-2 flex items-center gap-1 pointer-events-none">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-slate-900/80 backdrop-blur-xs text-white px-2 py-0.5 text-[10px] font-medium">
-                      <Clock className="h-2.5 w-2.5" />
-                      {CHANGE_TYPE_LABELS[u.changeType]}
-                    </span>
-                  </div>
-
-                  <div className="absolute top-2 right-2 pointer-events-none">
-                    <CoverageStatusBadge status={r.status} compact />
-                  </div>
-
-                  {r.status !== "complete" && (
-                    <div className="absolute bottom-2.5 right-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <Button
-                        size="sm"
-                        className="h-7 px-2.5 text-[11px] gap-1 shadow-md"
-                        onClick={() =>
-                          setUploadTarget({
-                            releaseSlug: r.slug,
-                            title: r.title,
-                            releaseDate: r.releaseDate,
-                            catalogNumber: r.catalogNumbers[0],
-                            recommendedFolder: r.recommendedUploadFolder,
-                          })
-                        }
-                      >
-                        <Upload className="h-3 w-3" />
-                        一键上传
-                      </Button>
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex flex-1 flex-col justify-between p-3 gap-2">
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between gap-1 text-[11px] text-slate-500">
-                      <span className="inline-flex items-center gap-1">
-                        <span className={`h-1.5 w-1.5 rounded-full ${BRAND_ACCENT_DOT[r.brand] || "bg-slate-400"}`} />
-                        {r.brandLabel}
-                      </span>
-                      <span className="font-mono">{formatJpDate(r.releaseDate || u.detectedAt.slice(0, 10))}</span>
-                    </div>
-
-                    <Link
-                      href={`/discography/${encodeURIComponent(r.slug)}`}
-                      className="block text-[13px] font-semibold leading-snug text-slate-900 dark:text-slate-100 hover:text-primary line-clamp-2"
-                    >
-                      {r.title}
-                    </Link>
-
-                    <p className="text-[11px] text-slate-500 line-clamp-1">{u.summary}</p>
-                  </div>
-
-                  <div className="flex items-center justify-between pt-1 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500">
-                    <span className="flex items-center gap-1">
-                      {r.matchedTracks}/{r.countedTracks} 曲
-                      {r.relatedAltTracks > 0 && (
-                        <span className="inline-flex items-center gap-0.5 text-violet-600 dark:text-violet-400">
-                          <Radio className="h-3 w-3" />+{r.relatedAltTracks}
-                        </span>
-                      )}
-                    </span>
-                    {r.status !== "complete" && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setUploadTarget({
-                            releaseSlug: r.slug,
-                            title: r.title,
-                            releaseDate: r.releaseDate,
-                            catalogNumber: r.catalogNumbers[0],
-                            recommendedFolder: r.recommendedUploadFolder,
-                          })
-                        }
-                        className="text-primary font-medium hover:underline inline-flex items-center gap-0.5"
-                      >
-                        <Upload className="h-3 w-3" />
-                        上传
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </article>
-            )
-          })}
-        </div>
+            ),
+          }}
+        />
       )}
 
       <ReleaseUploadModal

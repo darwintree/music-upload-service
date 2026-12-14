@@ -125,6 +125,9 @@ importers:
       geist:
         specifier: ^1.5.1
         version: 1.5.1(next@15.5.28(@types/node@22.19.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
+      imas-music-metadata:
+        specifier: file:./packages/imas-music-metadata
+        version: file:packages/imas-music-metadata(lucide-react@0.454.0(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       input-otp:
         specifier: 1.4.1
         version: 1.4.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1434,6 +1437,13 @@ packages:
 
   graceful-fs@4.2.11:
     resolution: {integrity: sha512-RbJ5/jmFcNNCcDV5o9eTnBLJ/HszWV0P73bc+Ff4nS/rJj+YaS6IGyiOL0VoBYX+l1Wrl3k63h/KrH+nhJ0XvQ==}
+
+  imas-music-metadata@file:packages/imas-music-metadata:
+    resolution: {directory: packages/imas-music-metadata, type: directory}
+    peerDependencies:
+      lucide-react: ^0.454.0 || ^0.500.0
+      react: ^19.0.0
+      react-dom: ^19.0.0
 
   input-otp@1.4.1:
     resolution: {integrity: sha512-+yvpmKYKHi9jIGngxagY9oWiiblPB7+nEO75F2l2o4vs+6vpPZZmUl4tBNYuTCvQjhvEIbdNeJu70bhfYP2nbw==}
@@ -2942,6 +2952,12 @@ snapshots:
   get-nonce@1.0.1: {}
 
   graceful-fs@4.2.11: {}
+
+  imas-music-metadata@file:packages/imas-music-metadata(lucide-react@0.454.0(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+    dependencies:
+      lucide-react: 0.454.0(react@19.3.1)
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
 
   input-otp@1.4.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:

@@ -1,4 +1,5 @@
 import fs from "fs"
+import path from "path"
 import type {
   BrandKey,
   BrandStats,
@@ -9,13 +10,15 @@ import type {
   MatchedLocalTrack,
   MatchMethod,
   MediaType,
+  OfficialTrack,
   OfficialTrackView,
-  RecentUpdateItem,
+  RecentUpdateResponseItem,
   RelatedLocalVersion,
   ReleaseBindingInfo,
   ReleaseCoverageStatus,
-  ReleaseDetail,
+  ReleaseDetailResponse,
   ReleaseSummary,
+  SeriesOrderMap,
   UnmatchedLibraryAlbum,
 } from "@/types/discography"
 import {
@@ -23,7 +26,9 @@ import {
   BRAND_ORDER,
   NON_ORIGINAL_AUDIO_RE,
   buildRecommendedUploadFolder,
+  classifyUnmatchedAlbum,
   diceSimilarity,
+  expandCatalogRange,
   extractCatalogNumbersFromText,
   extractPrimaryCatalogBase,
   extractSeriesVolumeNumbers,
@@ -35,7 +40,33 @@ import {
   strictSongKey,
   strictSongParts,
 } from "./normalize"
-import { resolveSeriesName } from "./series"
+import { parseCsv, resolveSeriesName } from "imas-music-metadata/core"
+
+let cachedSeriesOrder: SeriesOrderMap | null = null
+
+function loadOfficialSeriesOrder(): SeriesOrderMap {
+  if (cachedSeriesOrder) return cachedSeriesOrder
+  const map: SeriesOrderMap = {}
+  const csvPath = path.resolve(process.cwd(), "packages/imas-music-metadata/data/series_order.csv")
+  try {
+    if (fs.existsSync(csvPath)) {
+      const rows = parseCsv(fs.readFileSync(csvPath, "utf8"))
+      for (let i = 1; i < rows.length; i++) {
+        const [brandRaw, mediaRaw, series] = rows[i]
+        if (!brandRaw || !mediaRaw || !series) continue
+        const brand = brandRaw as BrandKey
+        const media = mediaRaw as MediaType
+        const byBrand = (map[brand] ??= {})
+        const list = (byBrand[media] ??= [])
+        if (!list.includes(series)) list.push(series)
+      }
+    }
+  } catch (err) {
+    console.warn("Failed to load official series_order.csv:", err)
+  }
+  cachedSeriesOrder = map
+  return map
+}
 import {
   getCatalogDbPath,
   getFileFingerprint,
@@ -68,20 +99,9 @@ interface RawCatalogRelease {
   contentUpdatedAt: string
 }
 
-interface RawCatalogTrack {
-  id: number
+interface RawCatalogTrack extends OfficialTrack {
   releaseId: number
-  disc: number
-  number: number | null
-  title: string
-  artists: string[]
-  lyricists: string[]
-  composers: string[]
-  arrangers: string[]
   strictKey: string
-  isOffVocal: boolean
-  isDrama: boolean
-  isOptional: boolean
 }
 
 interface RawCatalogChange {
@@ -142,8 +162,8 @@ interface ComputedReleaseRecord {
   matchedAlbum: MatchedLocalAlbum | null
   matchMethod: MatchMethod
   recommendedUploadFolder: string
-  directTrackMap: Map<number, MatchedLocalTrack>
-  relatedVersionsMap: Map<number, RelatedLocalVersion[]>
+  directTrackMap: Map<string, MatchedLocalTrack>
+  relatedVersionsMap: Map<string, RelatedLocalVersion[]>
   summaryIgnoreOpt: ReleaseSummary
   summaryAllTracks: ReleaseSummary
   searchNorm: string
@@ -319,7 +339,7 @@ function loadCatalogData(): {
       const isOffVocal = isOffVocalTitle(title)
       const isDrama = isDramaTitle(title)
       const tr: RawCatalogTrack = {
-        id: Number(row.id),
+        id: String(row.id),
         releaseId: Number(row.release_id),
         disc: Number(row.disc || 1),
         number: row.track_number != null ? Number(row.track_number) : null,
@@ -683,7 +703,14 @@ function computeSnapshot(
     }
 
     navIndex.set(alb.id, indexed)
-    for (const c of catalogs) pushMap(navByCat, c, alb.id)
+    const indexedCatKeys = new Set<string>()
+    for (const c of catalogs) {
+      for (const exp of expandCatalogRange(c)) indexedCatKeys.add(exp)
+    }
+    if (alb.catalogNum) {
+      for (const exp of expandCatalogRange(alb.catalogNum)) indexedCatKeys.add(exp)
+    }
+    for (const c of indexedCatKeys) pushMap(navByCat, c, alb.id)
     if (normTitle) pushMap(navByNorm, normTitle, alb.id)
     if (coreTitle) pushMap(navByCore, coreTitle, alb.id)
     if (folderNorm && folderNorm !== normTitle) pushMap(navByNorm, folderNorm, alb.id)
@@ -711,6 +738,7 @@ function computeSnapshot(
     const isFuture = Boolean(r.releaseDate && r.releaseDate > today)
 
     let matchedAid: string | null = null
+    let matchedAids: string[] = []
     let matchMethod: MatchMethod = "none"
 
     const canBindAlbum = (aid: string, isExact: boolean): boolean => {
@@ -727,19 +755,28 @@ function computeSnapshot(
     // 1. Explicit manual binding
     if (binding?.navidromeAlbumId && navIndex.has(binding.navidromeAlbumId)) {
       matchedAid = binding.navidromeAlbumId
+      matchedAids = [matchedAid]
       matchMethod = "binding"
     }
 
-    // 2. Exact catalog number match
+    // 2. Exact catalog number match (expands multi-CD / multi-disc ranges like COCC-18132~4 and binds all matching local discs)
     if (!matchedAid) {
+      const foundSet = new Set<string>()
       for (const cat of r.catalogNumbers) {
-        const baseCat = extractPrimaryCatalogBase(cat)
-        const cands = navByCat.get(baseCat)
-        if (cands && cands.length > 0) {
-          matchedAid = cands[0]
-          matchMethod = "catalog"
-          break
+        for (const expCat of expandCatalogRange(cat)) {
+          const cands = navByCat.get(expCat)
+          if (!cands) continue
+          for (const aid of cands) {
+            if (navIndex.has(aid)) foundSet.add(aid)
+          }
         }
+      }
+      if (foundSet.size > 0) {
+        matchedAids = Array.from(foundSet).sort(
+          (a, b) => (navIndex.get(b)?.tracks.length || 0) - (navIndex.get(a)?.tracks.length || 0),
+        )
+        matchedAid = matchedAids[0]
+        matchMethod = "catalog"
       }
     }
 
@@ -826,53 +863,82 @@ function computeSnapshot(
     }
 
     let matchedAlbum: MatchedLocalAlbum | null = null
-    const directTrackMap = new Map<number, MatchedLocalTrack>()
+    const directTrackMap = new Map<string, MatchedLocalTrack>()
+
+    if (matchedAid && matchedAids.length === 0) {
+      matchedAids = [matchedAid]
+    }
+    const matchedAidSet = new Set(matchedAids)
 
     if (matchedAid && navIndex.has(matchedAid)) {
-      matchedNavAlbumIds.add(matchedAid)
-      const info = navIndex.get(matchedAid)!
+      for (const aid of matchedAids) {
+        matchedNavAlbumIds.add(aid)
+      }
+      const matchedInfos = matchedAids
+        .map((aid) => navIndex.get(aid))
+        .filter((x): x is IndexedNavAlbum => Boolean(x))
+      const info = matchedInfos[0]
+      const combinedSongCount = matchedInfos.reduce((sum, x) => sum + x.album.songCount, 0)
       matchedAlbum = {
         id: info.album.id,
         name: info.album.name,
         albumArtist: info.album.albumArtist,
-        songCount: info.album.songCount,
+        songCount: combinedSongCount,
         year: info.album.year,
         catalogNum: info.album.catalogNum,
         samplePath: maskPath(info.samplePath),
         matchMethod,
       }
 
-      // Align tracks inside the matched local album
+      // Align tracks across all bound local albums (handles multi-disc & multi-CD bundle pages cleanly)
       for (const tr of tracks) {
         let localTrack: RawNavTrack | null = null
-        if (tr.strictKey && info.tracksByStrictKey.has(tr.strictKey)) {
-          localTrack = info.tracksByStrictKey.get(tr.strictKey)![0]
+        let localOwner: IndexedNavAlbum = info
+
+        if (tr.strictKey) {
+          for (const mi of matchedInfos) {
+            const hit = mi.tracksByStrictKey.get(tr.strictKey)
+            if (hit && hit.length > 0) {
+              localTrack = hit[0]
+              localOwner = mi
+              break
+            }
+          }
         }
         if (!localTrack && tr.number != null) {
-          const posCand = info.tracksByPosition.get(`${tr.disc || 1}:${tr.number}`)
-          if (posCand) {
-            const pParts = strictSongParts(strictSongKey(posCand.title))
-            const tParts = strictSongParts(tr.strictKey)
-            if (pParts.base && tParts.base && diceSimilarity(pParts.base, tParts.base) >= 0.65) {
-              localTrack = posCand
+          for (const mi of matchedInfos) {
+            const posCand = mi.tracksByPosition.get(`${tr.disc || 1}:${tr.number}`)
+            if (posCand) {
+              const pParts = strictSongParts(strictSongKey(posCand.title))
+              const tParts = strictSongParts(tr.strictKey)
+              if (pParts.base && tParts.base && diceSimilarity(pParts.base, tParts.base) >= 0.65) {
+                localTrack = posCand
+                localOwner = mi
+                break
+              }
             }
           }
         }
         if (!localTrack && tr.strictKey) {
           const tParts = strictSongParts(tr.strictKey)
           let bestLocal: RawNavTrack | null = null
+          let bestOwner: IndexedNavAlbum = info
           let bestSim = 0
-          for (const lt of info.tracks) {
-            const lParts = strictSongParts(strictSongKey(lt.title))
-            if (lParts.quals !== tParts.quals) continue
-            const sim = diceSimilarity(tParts.base, lParts.base)
-            if (sim > bestSim) {
-              bestSim = sim
-              bestLocal = lt
+          for (const mi of matchedInfos) {
+            for (const lt of mi.tracks) {
+              const lParts = strictSongParts(strictSongKey(lt.title))
+              if (lParts.quals !== tParts.quals) continue
+              const sim = diceSimilarity(tParts.base, lParts.base)
+              if (sim > bestSim) {
+                bestSim = sim
+                bestLocal = lt
+                bestOwner = mi
+              }
             }
           }
           if (bestLocal && bestSim >= 0.78) {
             localTrack = bestLocal
+            localOwner = bestOwner
           }
         }
 
@@ -880,7 +946,7 @@ function computeSnapshot(
           directTrackMap.set(tr.id, {
             id: localTrack.id,
             albumId: localTrack.albumId,
-            albumName: info.album.name,
+            albumName: localOwner.album.name,
             title: localTrack.title,
             artist: localTrack.artist,
             discNumber: localTrack.discNumber,
@@ -895,7 +961,7 @@ function computeSnapshot(
     }
 
     // Strict same-recording related versions across other albums (e.g. streaming singles / same recording in another album)
-    const relatedVersionsMap = new Map<number, RelatedLocalVersion[]>()
+    const relatedVersionsMap = new Map<string, RelatedLocalVersion[]>()
     for (const tr of tracks) {
       if (!tr.strictKey) continue
       const candidates = strictTrackGlobal.get(tr.strictKey)
@@ -904,7 +970,7 @@ function computeSnapshot(
       const seenAlbums = new Set<string>()
       const related: RelatedLocalVersion[] = []
       for (const { album: otherAlbum, track: otherTrack } of candidates) {
-        if (matchedAid && otherAlbum.album.id === matchedAid) continue
+        if (matchedAidSet.has(otherAlbum.album.id)) continue
         if (!isBrandCompatible(r.brand, otherAlbum.brand)) continue
         if (seenAlbums.has(otherAlbum.album.id)) continue
         seenAlbums.add(otherAlbum.album.id)
@@ -1003,11 +1069,12 @@ function computeSnapshot(
       catalogNum: info.album.catalogNum || info.catalogs[0] || "",
       folderPath: maskPath(folderPath),
       samplePath: maskPath(info.samplePath),
-      categoryHint: info.isNonOriginal
-        ? "live_or_arrange"
-        : info.isSingleLike
-          ? "streaming_single"
-          : "regular_unmatched",
+      categoryHint: classifyUnmatchedAlbum({
+        name: info.album.name,
+        folderPath,
+        isNonOriginal: info.isNonOriginal,
+        isSingleLike: info.isSingleLike,
+      }),
       tracks: sortedTracks.map((t) => ({
         id: t.id,
         title: t.title,
@@ -1023,7 +1090,14 @@ function computeSnapshot(
   }
 
   unmatchedNavAlbums.sort((a, b) => {
-    const order = { regular_unmatched: 0, streaming_single: 1, live_or_arrange: 2 }
+    const order: Record<UnmatchedLibraryAlbum["categoryHint"], number> = {
+      regular_unmatched: 0,
+      solo_or_venue: 1,
+      bd_or_bonus: 2,
+      spinoff_radio_ost: 3,
+      streaming_single: 4,
+      live_or_arrange: 5,
+    }
     const catCmp = order[a.categoryHint] - order[b.categoryHint]
     if (catCmp !== 0) return catCmp
     return (b.year || 0) - (a.year || 0) || a.folderPath.localeCompare(b.folderPath)
@@ -1068,8 +1142,8 @@ function computeReleaseSummary(
   matchedAlbum: MatchedLocalAlbum | null,
   matchMethod: MatchMethod,
   recommendedUploadFolder: string,
-  directTrackMap: Map<number, MatchedLocalTrack>,
-  relatedVersionsMap: Map<number, RelatedLocalVersion[]>,
+  directTrackMap: Map<string, MatchedLocalTrack>,
+  relatedVersionsMap: Map<string, RelatedLocalVersion[]>,
   today: string,
   ignoreOptionalTracks: boolean,
 ): ReleaseSummary {
@@ -1246,6 +1320,7 @@ export function getLibrarySummary(options?: {
     totals,
     brands,
     availableYears: Array.from(years).sort((a, b) => b.localeCompare(a)),
+    seriesOrder: loadOfficialSeriesOrder(),
   }
   snap.librarySummaryCache.set(cacheKey, result)
   return result
@@ -1358,7 +1433,7 @@ export function listReleases(params: ListReleasesParams = {}): {
   }
 }
 
-export function getReleaseDetail(slug: string, ignoreOptionalTracks = true): ReleaseDetail | null {
+export function getReleaseDetail(slug: string, ignoreOptionalTracks = true): ReleaseDetailResponse | null {
   const key = slug.trim().toLowerCase()
   if (!key) return null
   const snap = buildSnapshot()
@@ -1429,7 +1504,7 @@ export function getReleaseDetail(slug: string, ignoreOptionalTracks = true): Rel
     releaseDateRaw: rec.raw.releaseDateRaw,
     matchedAlbum: rec.matchedAlbum,
     binding: rec.binding,
-    tracks,
+    tracks: tracks.map(track => ({ ...track, id: Number(track.id) })),
     relatedAlbumsSummary: Array.from(relatedAlbumsMap.values()).sort(
       (a, b) => b.matchedTrackCount - a.matchedTrackCount,
     ),
@@ -1441,13 +1516,13 @@ export function getRecentUpdates(options?: {
   brand?: string
   ignoreOptionalTracks?: boolean
   includeVideo?: boolean
-}): RecentUpdateItem[] {
+}): RecentUpdateResponseItem[] {
   const snap = buildSnapshot()
   const limit = Math.min(Math.max(options?.limit || 40, 1), 150)
   const ignoreOptional = options?.ignoreOptionalTracks ?? true
   const includeVideo = options?.includeVideo ?? false
 
-  const items: RecentUpdateItem[] = []
+  const items: RecentUpdateResponseItem[] = []
   for (const ch of snap.changes) {
     const rec = snap.releaseById.get(ch.releaseId)
     if (!rec) continue
@@ -1604,6 +1679,9 @@ export function listUnmatchedLibraryAlbums(options?: {
   counts: {
     all: number
     regular_unmatched: number
+    solo_or_venue: number
+    bd_or_bonus: number
+    spinoff_radio_ost: number
     streaming_single: number
     live_or_arrange: number
   }
@@ -1616,6 +1694,9 @@ export function listUnmatchedLibraryAlbums(options?: {
   const counts = {
     all: all.length,
     regular_unmatched: 0,
+    solo_or_venue: 0,
+    bd_or_bonus: 0,
+    spinoff_radio_ost: 0,
     streaming_single: 0,
     live_or_arrange: 0,
   }

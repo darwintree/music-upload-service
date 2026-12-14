@@ -1,15 +1,5 @@
-export type BrandKey =
-  | "765pro"
-  | "dearly_stars"
-  | "cinderella_girls"
-  | "million_live"
-  | "sidem"
-  | "shiny_colors"
-  | "gakuen"
-  | "va_liv"
-  | "cross_brand"
-
-export type MediaType = "CD" | "Digital" | "Blu-ray" | "DVD" | "Other"
+import type { BrandKey, MediaType, OfficialTrack, OfficialReleaseSummary, OfficialReleaseDetail, OfficialRecentUpdateItem, SeriesOrderMap } from "imas-music-metadata/core"
+export type { BrandKey, MediaType, OfficialTrack, OfficialReleaseSummary, OfficialReleaseDetail, OfficialRecentUpdateItem, SeriesOrderMap } from "imas-music-metadata/core"
 
 export type ReleaseCoverageStatus =
   | "complete"
@@ -53,18 +43,7 @@ export interface RelatedLocalVersion {
   relationType: "streaming_single" | "other_album"
 }
 
-export interface OfficialTrackView {
-  id: number
-  disc: number
-  number: number | null
-  title: string
-  artists: string[]
-  lyricists: string[]
-  composers: string[]
-  arrangers: string[]
-  isOffVocal: boolean
-  isDrama: boolean
-  isOptional: boolean
+export interface OfficialTrackView extends OfficialTrack {
   status: "present" | "uploaded" | "missing_with_alt" | "missing"
   matchedTrack: MatchedLocalTrack | null
   relatedVersions: RelatedLocalVersion[]
@@ -90,22 +69,7 @@ export interface ReleaseBindingInfo {
   updatedAt: string
 }
 
-export interface ReleaseSummary {
-  slug: string
-  canonicalKey: string
-  brand: BrandKey
-  brandLabel: string
-  label: string
-  source: string
-  url: string
-  title: string
-  series: string
-  mediaType: MediaType
-  catalogNumbers: string[]
-  releaseDate: string
-  coverImageUrl: string
-  artists: string[]
-  totalTracks: number
+export interface ReleaseSummary extends OfficialReleaseSummary {
   countedTracks: number
   matchedTracks: number
   relatedAltTracks: number
@@ -113,15 +77,10 @@ export interface ReleaseSummary {
   matchMethod: MatchMethod
   matchedAlbumName: string | null
   recommendedUploadFolder: string
-  contentUpdatedAt: string
-  firstSeenAt: string
   hasUploadBinding: boolean
 }
 
-export interface ReleaseDetail extends ReleaseSummary {
-  alternateUrls: string[]
-  priceJpy: number | null
-  releaseDateRaw: string
+export interface ReleaseDetail extends OfficialReleaseDetail, ReleaseSummary {
   matchedAlbum: MatchedLocalAlbum | null
   binding: ReleaseBindingInfo | null
   tracks: OfficialTrackView[]
@@ -170,15 +129,19 @@ export interface LibrarySummary {
   }
   brands: BrandStats[]
   availableYears: string[]
+  seriesOrder?: SeriesOrderMap
 }
 
-export interface RecentUpdateItem {
+export interface RecentUpdateItem extends OfficialRecentUpdateItem {
   changeId: number
-  releaseSlug: string
   changeType: "added" | "tracks_updated" | "metadata_updated"
-  summary: string
-  detectedAt: string
   release: ReleaseSummary
+}
+
+// Preserve the original REST and MCP payloads at the service boundary.
+export type RecentUpdateResponseItem = Omit<RecentUpdateItem, "brand" | "brandLabel" | "title">
+export type ReleaseDetailResponse = Omit<ReleaseDetail, "tracks"> & {
+  tracks: Array<Omit<OfficialTrackView, "id"> & { id: number }>
 }
 
 export interface InventoryCandidateInput {
@@ -217,6 +180,14 @@ export interface UnmatchedLibraryTrack {
   path: string
 }
 
+export type UnmatchedCategoryHint =
+  | "regular_unmatched"
+  | "solo_or_venue"
+  | "bd_or_bonus"
+  | "spinoff_radio_ost"
+  | "streaming_single"
+  | "live_or_arrange"
+
 export interface UnmatchedLibraryAlbum {
   id: string
   name: string
@@ -227,6 +198,6 @@ export interface UnmatchedLibraryAlbum {
   catalogNum: string
   folderPath: string
   samplePath: string
-  categoryHint: "streaming_single" | "live_or_arrange" | "regular_unmatched"
+  categoryHint: UnmatchedCategoryHint
   tracks?: UnmatchedLibraryTrack[]
 }

@@ -2,11 +2,22 @@
 
 面向私有 Navidrome 偶像大师流媒体站的配套站点：
 - **官方 Discography 权威目录**：聚合 7 大官方站点（Columbia 765PRO / 灰姑娘官方门户 / Lantis 百万・SideM・闪耀色彩 / 学园 ASOBINOTES / vα-liv），自动合并通常盤/初回限定盤，追踪官网增量「最近更新」。
-- **Navidrome 只读联动**：直接只读查询 `/var/lib/navidrome/navidrome.db`，展示每张专辑的本盘曲目收录进度以及站内**严格同曲目**（流媒体先行 / 他盘同录音）关联版本。
+- **Navidrome 只读联动**：直接只读查询 `/path/to/navidrome.db`，展示每张专辑的本盘曲目收录进度以及站内**严格同曲目**（流媒体先行 / 他盘同录音）关联版本。
 - **一键上传（复用现有上传服务）**：公开只读查缺口，上传时验证 `AUTH_TOKEN`，复用现有 `FileUploadZone` / `ffmpeg.wasm` 256k AAC 转码与 `/api/files/upload`，可选转码写入官方元数据并即时记录「已上传待同步」。
 - **公开只读 MCP Server（`/api/mcp`）**：面向 AI Agent 的免 Token Streamable HTTP MCP，支持查缺口、查最近更新、本地纯文本清单干跑匹配（防覆盖）、巡检未归类本地专辑。
 
 ---
+
+## 获取源码
+
+官方目录、共享视图、抓取和元数据工具由 Git 子模块 [imas-music-metadata](packages/imas-music-metadata/) 提供。请先初始化子模块，再运行 `pnpm install`，以便 pnpm 解析本地依赖 `file:./packages/imas-music-metadata`。
+
+```bash
+git clone --recursive https://github.com/darwintree/music-upload-service.git
+cd music-upload-service
+```
+
+已有工作副本在首次安装或更新子模块版本后执行 `git submodule update --init --recursive`，然后重新运行 `pnpm install`。
 
 ## 环境变量配置（`.env.local`）
 
@@ -23,7 +34,7 @@ NEXT_PUBLIC_MAX_FILE_SIZE_MB=500
 DISCOGRAPHY_DB_PATH=./data/catalog.db
 
 # Navidrome 只读数据库路径
-NAVIDROME_DB_PATH=/var/lib/navidrome/navidrome.db
+NAVIDROME_DB_PATH=/path/to/navidrome.db
 ```
 
 > 运行环境要求 Node.js >= 22.5（内置 `node:sqlite`，树莓派无需编译原生 SQLite 扩展）。
@@ -37,7 +48,7 @@ NAVIDROME_DB_PATH=/var/lib/navidrome/navidrome.db
 pip install httpx beautifulsoup4 lxml
 
 # 全量/增量同步到 ./data/catalog.db（首次建库后，后续运行自动记录官网最近更新日志）
-python3 scraper/imas_discography_aggregator.py \
+python3 packages/imas-music-metadata/scraper/imas_discography_aggregator.py \
   --concurrency 8 \
   --delay 0.15 \
   --cache-dir .imas_cache \
@@ -47,7 +58,7 @@ python3 scraper/imas_discography_aggregator.py \
 可在树莓派 `crontab -e` 中配置每日定时增量同步（不带缓存以便检测官网页面变动）：
 
 ```cron
-30 4 * * * cd /path/to/music-upload-service && /path/to/python3 scraper/imas_discography_aggregator.py --no-cache --concurrency 4 --delay 0.3 --sqlite ./data/catalog.db >> ./data/scraper.log 2>&1
+30 4 * * * cd /path/to/music-upload-service && /path/to/python3 packages/imas-music-metadata/scraper/imas_discography_aggregator.py --no-cache --concurrency 4 --delay 0.3 --sqlite ./data/catalog.db >> ./data/scraper.log 2>&1
 ```
 
 ---
@@ -84,21 +95,4 @@ pnpm start -p 4000 -H 0.0.0.0
 
 ## 存量元数据治理工具（可选）
 
-```bash
-# 只读预览 L1 补齐清单（仅补缺失的 CATALOGNUMBER 与 DATE）及 L2/L3 治理计划
-python3 scraper/metadata_curator.py \
-  --catalog-db ./data/catalog.db \
-  --navidrome-db /var/lib/navidrome/navidrome.db \
-  --music-root /path/to/music \
-  --dry-run
-
-# 确认无误后执行写入（需 pip install mutagen，写入前自动记录 JSONL 回滚日志）
-python3 scraper/metadata_curator.py \
-  --catalog-db ./data/catalog.db \
-  --navidrome-db /var/lib/navidrome/navidrome.db \
-  --music-root /path/to/music \
-  --apply --backup-log ./data/curator_rollback.jsonl
-
-# 如需还原
-python3 scraper/metadata_curator.py --rollback ./data/curator_rollback.jsonl
-```
+清洗规则、标签写入与回滚说明见子模块的[元数据治理文档](packages/imas-music-metadata/docs/metadata-curation-rules.md)。相关脚本位于 [scraper](packages/imas-music-metadata/scraper/)。

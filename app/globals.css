@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source "../packages/imas-music-metadata/src";
 
 /* Removed problematic @import "tw-animate-css" and @custom-variant that were causing LightningCSS initialization failure */
 

@@ -1,0 +1,3 @@
+[submodule "packages/imas-music-metadata"]
+	path = packages/imas-music-metadata
+	url = https://github.com/imas-tools/imas-music-metadata.git

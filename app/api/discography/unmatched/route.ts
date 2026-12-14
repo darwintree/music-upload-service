@@ -4,7 +4,15 @@ import type { UnmatchedLibraryAlbum } from "@/types/discography"
 
 export const dynamic = "force-dynamic"
 
-const VALID_CATEGORIES = new Set(["all", "regular_unmatched", "streaming_single", "live_or_arrange"])
+const VALID_CATEGORIES = new Set([
+  "all",
+  "regular_unmatched",
+  "solo_or_venue",
+  "bd_or_bonus",
+  "spinoff_radio_ost",
+  "streaming_single",
+  "live_or_arrange",
+])
 
 export async function GET(request: NextRequest) {
   try {

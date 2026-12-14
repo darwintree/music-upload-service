@@ -21,6 +21,9 @@ import {
   Disc3,
   Radio,
   Sparkles,
+  Gift,
+  Mic2,
+  Library,
 } from "lucide-react"
 
 interface UnmatchedResponse {
@@ -31,6 +34,9 @@ interface UnmatchedResponse {
   counts: {
     all: number
     regular_unmatched: number
+    solo_or_venue: number
+    bd_or_bonus: number
+    spinoff_radio_ost: number
     streaming_single: number
     live_or_arrange: number
   }
@@ -43,12 +49,27 @@ const CATEGORY_META: Record<
   { label: string; badgeClass: string; desc: string }
 > = {
   regular_unmatched: {
-    label: "常规未匹配",
+    label: "待排查普通 CD",
     badgeClass: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800",
-    desc: "优先排查：可能是本地标签缺失/拼写差异、特典盘/广播剧/Solo盘，或尚未被匹配规则命中",
+    desc: "优先排查：可能是官方 CD 但缺品番/标签差异，或尚未被目录源收录的常规专辑",
+  },
+  solo_or_venue: {
+    label: "场贩 / Solo 盘",
+    badgeClass: "bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800",
+    desc: "SOLO COLLECTION、SPECIAL SOLO RECORDS、演唱会场贩/限定盘等（官网普通盘目录常不收录）",
+  },
+  bd_or_bonus: {
+    label: "BD / 漫画 / 特典",
+    badgeClass: "bg-sky-100 text-sky-800 border-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800",
+    desc: "动画 Blu-ray/DVD 附赠盘、漫画特装版特典 CD、门店联动限定盘等",
+  },
+  spinoff_radio_ost: {
+    label: "广播 / OST / 衍生",
+    badgeClass: "bg-teal-100 text-teal-800 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800",
+    desc: "ぷちます！、广播节目 CD、原声带 OST、MASTER BOX、纯伴奏集或衍生企划作品",
   },
   streaming_single: {
-    label: "流媒体/单曲",
+    label: "流媒体 / 单曲",
     badgeClass: "bg-violet-100 text-violet-800 border-violet-200 dark:bg-violet-950/60 dark:text-violet-300 dark:border-violet-800",
     desc: "1–2 轨单曲或先行配信（其曲目已在对应官方专辑页展示为「站内关联同曲目」）",
   },
@@ -66,7 +87,15 @@ function formatDuration(sec: number): string {
   return `${m}:${String(s).padStart(2, "0")}`
 }
 
-const VALID_UNMATCHED_CATEGORIES = new Set(["all", "regular_unmatched", "streaming_single", "live_or_arrange"])
+const VALID_UNMATCHED_CATEGORIES = new Set([
+  "all",
+  "regular_unmatched",
+  "solo_or_venue",
+  "bd_or_bonus",
+  "spinoff_radio_ost",
+  "streaming_single",
+  "live_or_arrange",
+])
 
 export function UnmatchedLibraryView() {
   const searchParams = useSearchParams()
@@ -181,13 +210,31 @@ export function UnmatchedLibraryView() {
     { value: "all", label: "全部未匹配", count: data?.counts.all ?? 0, icon: <FolderSearch className="h-3.5 w-3.5" /> },
     {
       value: "regular_unmatched",
-      label: "常规未匹配",
+      label: "待排查普通 CD",
       count: data?.counts.regular_unmatched ?? 0,
       icon: <Disc3 className="h-3.5 w-3.5" />,
     },
     {
+      value: "solo_or_venue",
+      label: "场贩 / Solo 盘",
+      count: data?.counts.solo_or_venue ?? 0,
+      icon: <Mic2 className="h-3.5 w-3.5" />,
+    },
+    {
+      value: "bd_or_bonus",
+      label: "BD / 漫画 / 特典",
+      count: data?.counts.bd_or_bonus ?? 0,
+      icon: <Gift className="h-3.5 w-3.5" />,
+    },
+    {
+      value: "spinoff_radio_ost",
+      label: "广播 / OST / 衍生",
+      count: data?.counts.spinoff_radio_ost ?? 0,
+      icon: <Library className="h-3.5 w-3.5" />,
+    },
+    {
       value: "streaming_single",
-      label: "流媒体/单曲",
+      label: "流媒体 / 单曲",
       count: data?.counts.streaming_single ?? 0,
       icon: <Radio className="h-3.5 w-3.5" />,
     },

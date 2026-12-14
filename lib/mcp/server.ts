@@ -168,7 +168,15 @@ export const MCP_TOOLS = [
         brand: { type: "string", default: "all" },
         category: {
           type: "string",
-          enum: ["all", "regular_unmatched", "streaming_single", "live_or_arrange"],
+          enum: [
+            "all",
+            "regular_unmatched",
+            "solo_or_venue",
+            "bd_or_bonus",
+            "spinoff_radio_ost",
+            "streaming_single",
+            "live_or_arrange",
+          ],
           default: "all",
         },
         limit: { type: "integer", minimum: 1, maximum: 200, default: 50 },
@@ -220,7 +228,18 @@ const MatchInventoryArgsSchema = z.object({
 
 const UnmatchedArgsSchema = z.object({
   brand: z.string().optional().default("all"),
-  category: z.enum(["all", "regular_unmatched", "streaming_single", "live_or_arrange"]).optional().default("all"),
+  category: z
+    .enum([
+      "all",
+      "regular_unmatched",
+      "solo_or_venue",
+      "bd_or_bonus",
+      "spinoff_radio_ost",
+      "streaming_single",
+      "live_or_arrange",
+    ])
+    .optional()
+    .default("all"),
   limit: z.number().int().min(1).max(200).optional().default(50),
 })
 
