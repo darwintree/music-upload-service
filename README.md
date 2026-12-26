@@ -41,25 +41,25 @@ NAVIDROME_DB_PATH=/path/to/navidrome.db
 
 ---
 
-## 抓取与定时更新官方 Discography
+## 同步官方 Discography 元数据（消费上游仓库）
+
+官方目录每周由上游仓库 [imas-music-metadata](https://github.com/imas-tools/imas-music-metadata) 自动抓取、清洗、合并 `overrides/` 并校验入库。本服务直接消费上游 CSV，原地 UPSERT 写入 `./data/catalog.db`（自动保留已有 `releases.id` 与 `release_bindings`），随后通过 SQLite WAL 与 `series_order.csv` 文件指纹自动与本地 `navidrome.db` 重新合并，无需重复抓取官网或重启进程：
 
 ```bash
-# 安装 Python 依赖（树莓派推荐建 venv 或使用 uv）
-pip install httpx beautifulsoup4 lxml
+# 导入当前子模块版本的元数据（仅需 Python 3 标准库，无需额外 pip 依赖）
+pnpm sync:catalog
 
-# 全量/增量同步到 ./data/catalog.db（首次建库后，后续运行自动记录官网最近更新日志）
-python3 packages/imas-music-metadata/scraper/imas_discography_aggregator.py \
-  --concurrency 8 \
-  --delay 0.15 \
-  --cache-dir .imas_cache \
-  --sqlite ./data/catalog.db
+# 先拉取上游最新 main，再导入 ./data/catalog.db
+pnpm sync:catalog:remote
 ```
 
-可在树莓派 `crontab -e` 中配置每日定时增量同步（不带缓存以便检测官网页面变动）：
+可在树莓派 `crontab -e` 中配置每周定时同步（上游每周一 `03:00` 同步，树莓派每周一 `04:30` 拉取导入）：
 
 ```cron
-30 4 * * * cd /path/to/music-upload-service && /path/to/python3 packages/imas-music-metadata/scraper/imas_discography_aggregator.py --no-cache --concurrency 4 --delay 0.3 --sqlite ./data/catalog.db >> ./data/scraper.log 2>&1
+30 4 * * 1 cd /path/to/music-upload-service && ./scripts/sync-catalog.sh --remote >> ./data/catalog-sync.log 2>&1
 ```
+
+> 若需应急本地直抓官网，仍可手动运行 `packages/imas-music-metadata/scraper/imas_discography_aggregator.py --no-cache --sqlite ./data/catalog.db`（需安装 `httpx beautifulsoup4 lxml`）。
 
 ---
 

@@ -6,6 +6,8 @@
     "build": "next build",
     "dev": "next dev",
     "lint": "next lint",
+    "sync:catalog": "bash scripts/sync-catalog.sh",
+    "sync:catalog:remote": "bash scripts/sync-catalog.sh --remote",
     "typecheck": "tsc --noEmit",
     "start": "next start"
   },

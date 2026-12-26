@@ -43,11 +43,13 @@ import {
 import { parseCsv, resolveSeriesName } from "./catalog-core"
 
 let cachedSeriesOrder: SeriesOrderMap | null = null
+let cachedSeriesOrderFp = ""
 
 function loadOfficialSeriesOrder(): SeriesOrderMap {
-  if (cachedSeriesOrder) return cachedSeriesOrder
-  const map: SeriesOrderMap = {}
   const csvPath = path.resolve(process.cwd(), "packages/imas-music-metadata/data/series_order.csv")
+  const fp = getFileFingerprint(csvPath)
+  if (cachedSeriesOrder && cachedSeriesOrderFp === fp) return cachedSeriesOrder
+  const map: SeriesOrderMap = {}
   try {
     if (fs.existsSync(csvPath)) {
       const rows = parseCsv(fs.readFileSync(csvPath, "utf8"))
@@ -65,6 +67,7 @@ function loadOfficialSeriesOrder(): SeriesOrderMap {
     console.warn("Failed to load official series_order.csv:", err)
   }
   cachedSeriesOrder = map
+  cachedSeriesOrderFp = fp
   return map
 }
 import {
