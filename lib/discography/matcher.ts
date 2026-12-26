@@ -40,7 +40,7 @@ import {
   strictSongKey,
   strictSongParts,
 } from "./normalize"
-import { parseCsv, resolveSeriesName } from "imas-music-metadata/core"
+import { parseCsv, resolveSeriesName } from "./catalog-core"
 
 let cachedSeriesOrder: SeriesOrderMap | null = null
 

@@ -7,7 +7,6 @@ const nextConfig = {
     unoptimized: true,
   },
   serverExternalPackages: ["node:sqlite", "sharp"],
-  transpilePackages: ["imas-music-metadata"],
 }
 
 export default nextConfig

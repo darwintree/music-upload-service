@@ -1,5 +1,5 @@
-import type { BrandKey, MediaType, OfficialTrack, OfficialReleaseSummary, OfficialReleaseDetail, OfficialRecentUpdateItem, SeriesOrderMap } from "imas-music-metadata/core"
-export type { BrandKey, MediaType, OfficialTrack, OfficialReleaseSummary, OfficialReleaseDetail, OfficialRecentUpdateItem, SeriesOrderMap } from "imas-music-metadata/core"
+import type { BrandKey, MediaType, OfficialTrack, OfficialReleaseSummary, OfficialReleaseDetail, OfficialRecentUpdateItem, SeriesOrderMap } from "@/lib/discography/catalog-core"
+export type { BrandKey, MediaType, OfficialTrack, OfficialReleaseSummary, OfficialReleaseDetail, OfficialRecentUpdateItem, SeriesOrderMap } from "@/lib/discography/catalog-core"
 
 export type ReleaseCoverageStatus =
   | "complete"

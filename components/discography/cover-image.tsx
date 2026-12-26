@@ -1,6 +1,6 @@
 "use client"
 
-import { CoverImage as MetadataCover, type CoverUrlResolver } from "imas-music-metadata"
+import { CoverImage as MetadataCover, type CoverUrlResolver } from "./catalog"
 
 function coverPath(slug: string) {
   return `/api/discography/cover/${encodeURIComponent(slug)}`

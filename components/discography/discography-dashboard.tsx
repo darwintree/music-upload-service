@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react"
 import { useSearchParams } from "next/navigation"
-import { DiscographyView, readDiscographyQuery, type DiscographyQuery } from "imas-music-metadata"
+import { DiscographyView, readDiscographyQuery, type DiscographyQuery } from "./catalog"
 import { Upload, RefreshCw, AlertCircle } from "lucide-react"
 import { replaceUrlQuery, rememberCurrentListUrl } from "@/lib/url-state"
 import { Button } from "@/components/ui/button"

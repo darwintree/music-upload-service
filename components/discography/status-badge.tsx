@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge"
 import type { ReleaseCoverageStatus } from "@/types/discography"
 import { CheckCircle2, Clock, Disc3, AlertTriangle, XCircle, CalendarClock } from "lucide-react"
 
-export { BRAND_ACCENT_DOT, BrandBadge, formatJpDate } from "imas-music-metadata"
+export { BRAND_ACCENT_DOT, BrandBadge, formatJpDate } from "./catalog"
 
 export function CoverageStatusBadge({
   status,

@@ -2,7 +2,7 @@
 
 import { useMemo } from "react"
 import { useRouter } from "next/navigation"
-import type { NavigationAdapter } from "imas-music-metadata"
+import type { NavigationAdapter } from "./catalog"
 import type { ReleaseSummary } from "@/types/discography"
 import type { UploadModalTarget } from "./release-upload-modal"
 

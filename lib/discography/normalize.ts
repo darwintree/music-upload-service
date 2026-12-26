@@ -1,12 +1,12 @@
 import type { BrandKey } from "@/types/discography"
-import { BRAND_META as officialBrands } from "imas-music-metadata/core"
+import { BRAND_META as officialBrands } from "./catalog-core"
 
 export {
   BRAND_ORDER, CATALOG_RE, OFFVOCAL_RE, DRAMA_RE, NON_ORIGINAL_AUDIO_RE,
   isOffVocalTitle, isDramaTitle, normText, cleanOfficialAlbumTitleForTag,
   normAlbumCore, strictSongKey, strictSongParts, extractSeriesVolumeNumbers,
   extractPrimaryCatalogBase, expandCatalogRange, extractCatalogNumbersFromText, diceSimilarity,
-} from "imas-music-metadata/core"
+} from "./catalog-core"
 
 export const BRAND_META: Record<BrandKey, { label: string; shortLabel: string; uploadDir: string }> = {
   "765pro": { ...officialBrands["765pro"], uploadDir: "765" },

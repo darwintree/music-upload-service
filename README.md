@@ -10,14 +10,14 @@
 
 ## 获取源码
 
-官方目录、共享视图、抓取和元数据工具由 Git 子模块 [imas-music-metadata](packages/imas-music-metadata/) 提供。请先初始化子模块，再运行 `pnpm install`，以便 pnpm 解析本地依赖 `file:./packages/imas-music-metadata`。
+官方目录 CSV 元数据、抓取和治理脚本由 Git 子模块 [imas-music-metadata](packages/imas-music-metadata/) 提供。
 
 ```bash
 git clone --recursive https://github.com/darwintree/music-upload-service.git
 cd music-upload-service
 ```
 
-已有工作副本在首次安装或更新子模块版本后执行 `git submodule update --init --recursive`，然后重新运行 `pnpm install`。
+已有工作副本在首次安装或更新子模块版本后执行 `git submodule update --init --recursive`。
 
 ## 环境变量配置（`.env.local`）
 
