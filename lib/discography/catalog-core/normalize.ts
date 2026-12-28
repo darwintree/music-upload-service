@@ -68,7 +68,7 @@ export function normText(input: string | null | undefined): string {
   s = s.replace(BONUS_TAG_RE, "")
   s = s.replace(/俠/g, "侠").replace(/髙/g, "高").replace(/﨑/g, "崎").replace(/[邊邉]/g, "辺")
   s = s.replace(/[’‘]/g, "'").replace(/[“”]/g, '"')
-  s = s.replace(/[\s\u3000・･!！?？「」『』【】()（）\[\]～〜~ー\-_.,:：/／&＆"'☆♡♪★◎●○◆◇■□※]+/g, "")
+  s = s.replace(/[\s\u3000・･!！?？「」『』【】()（）\[\]～〜~ー\-–—―‐‑‒−_.,:：/／&＆"'☆♡♪★◎●○◆◇■□※]+/g, "")
   return s
 }
 

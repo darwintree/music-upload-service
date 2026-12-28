@@ -1030,7 +1030,10 @@ function computeSnapshot(
       normText(r.artists.join(" ")),
       ...tracks.map((t) => normText(t.title)),
     ].join("\n")
-    const searchCatLower = `${r.slug} ${r.catalogNumbers.join(" ")}`.toLowerCase()
+    const normalizedUrls = [r.url, ...r.alternateUrls]
+      .filter(Boolean)
+      .map((u) => u.trim().toLowerCase().replace(/\/+$/, ""))
+    const searchCatLower = `${r.slug} ${r.catalogNumbers.join(" ")} ${normalizedUrls.join(" ")}`.toLowerCase()
 
     const record: ComputedReleaseRecord = {
       raw: r,
@@ -1383,7 +1386,10 @@ export function listReleases(params: ListReleasesParams = {}): {
   const ignoreOptional = params.ignoreOptionalTracks ?? true
   const includeVideo = params.includeVideo ?? false
   const qNorm = params.q ? normText(params.q) : ""
-  const qRawLower = (params.q || "").trim().toLowerCase()
+  const qRawLower = (params.q || "")
+    .trim()
+    .toLowerCase()
+    .replace(/^(https?:\/\/[^?#]+)\/+$/, "$1")
 
   const matched: ReleaseSummary[] = []
   for (const rec of snap.releases) {
@@ -1604,14 +1610,16 @@ export function matchLocalInventory(
         const ovRatio = mainTracks.length > 0 ? ov / mainTracks.length : 0
         const score = candTrackKeys.size > 0 ? 0.55 * sim + 0.45 * ovRatio : sim
 
+        const candContainedInOfficial = candCore.length >= 4 && rCore.includes(candCore)
         const ok =
           sim >= 0.85 ||
           (sim >= 0.62 && ov >= 1) ||
-          (ov >= 2 && ovRatio >= 0.5 && sim >= 0.4)
+          (ov >= 2 && ovRatio >= 0.5 && (sim >= 0.4 || candContainedInOfficial)) ||
+          (ov >= 2 && ovRatio >= 0.85 && candTrackKeys.size >= 2)
         if (ok && score > bestScore) {
           bestScore = score
           bestRec = rec
-          confidence = score >= 0.82 ? "high" : "medium"
+          confidence = score >= 0.82 || (ov >= 2 && ovRatio >= 0.85 && candContainedInOfficial) ? "high" : "medium"
           matchReason =
             ov > 0
               ? `标题相似度 ${Math.round(sim * 100)}%，主曲目重合 ${ov}/${mainTracks.length}`
